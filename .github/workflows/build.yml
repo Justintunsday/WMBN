@@ -410,8 +410,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '17', device: phone, runner: macos-14, xcode: '16.2' }
-          - { ios: '18', device: phone, runner: macos-14, xcode: '16.2' }
+          - { ios: '17', device: phone, runner: macos-15, xcode: '16.2' }
+          - { ios: '18', device: phone, runner: macos-15, xcode: '16.2' }
           - { ios: '26', device: phone, runner: macos-26, xcode: '26' }
           - { ios: '26', device: ipad, runner: macos-26, xcode: '26' }
     env:
@@ -423,6 +423,19 @@ jobs:
         run: |
           sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app"
           xcodebuild -version
+      - name: Provision the requested legacy simulator if missing
+        if: matrix.ios != '26'
+        run: |
+          if ! xcrun simctl list devices available | grep -F -- "-- iOS ${BUS_IOS_MAJOR}." >/dev/null; then
+            case "$BUS_IOS_MAJOR" in
+              17) version=17.5 ;;
+              18) version=18.2 ;;
+              *) exit 1 ;;
+            esac
+            xcodebuild -downloadPlatform iOS -buildVersion "$version"
+            runtime="com.apple.CoreSimulator.SimRuntime.iOS-${version//./-}"
+            xcrun simctl create "iPhone 15 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "$runtime"
+          fi
       - uses: actions/download-artifact@v5
         with:
           name: Xcode26-simulator-app
