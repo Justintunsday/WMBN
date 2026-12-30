@@ -25,7 +25,7 @@ struct FavoritesView: View {
                     kindPicker.frame(maxWidth: 480)
                         .frame(maxWidth: .infinity)
                         .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(EdgeInsets())
                         .accessibilityIdentifier("saved.kind")
                 }
                 if showsStops ? stopSections.isEmpty : routeSections.isEmpty {
@@ -82,8 +82,8 @@ struct FavoritesView: View {
 
     private var picker: some View {
         Picker(L10n.t("favorites.title"), selection: $showsStops) {
-            Text(L10n.t("favorites.routes")).tag(false)
-            Text(L10n.t("favorites.stops")).tag(true)
+            Text("\(L10n.t("favorites.routes"))  \(app.bookmarks.allFavoriteRoutes.count)").tag(false)
+            Text("\(L10n.t("favorites.stops"))  \(app.bookmarks.allFavoriteStops.count)").tag(true)
         }
     }
 

@@ -11,9 +11,12 @@ struct SettingsView: View {
             Form {
                 Section {
                     Button { showsRegion = true } label: {
-                        Label(L10n.t("settings.region"), systemImage: "globe.asia.australia")
+                        LabeledContent {
+                            Text(app.region.localizedName)
+                        } label: {
+                            Label(L10n.t("settings.region"), systemImage: "globe.asia.australia")
+                        }
                     }
-                    LabeledContent(L10n.t("settings.region.current"), value: app.region.localizedName)
                     if app.region.isQueryMode {
                         if let mainland = app.mainlandProvider {
                             LabeledContent(

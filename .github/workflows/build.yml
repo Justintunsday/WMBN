@@ -10,6 +10,10 @@ on:
         description: 'Build a preview IPA without the full compatibility matrix'
         type: boolean
         default: false
+      compare_dashboard:
+        description: 'Capture this dashboard and the previous build on iPhone'
+        type: boolean
+        default: false
       native_ui_preview:
         description: 'Verify native circular controls and capture iOS 26 UI evidence'
         type: boolean
@@ -24,6 +28,40 @@ env:
   LIVE_ACTIVITY_DEVELOPMENT_SERVER_URL: ${{ vars.LIVE_ACTIVITY_DEVELOPMENT_SERVER_URL }}
 
 jobs:
+  dashboard-screens:
+    if: ${{ inputs.compare_dashboard }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: [previous, current]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.revision == 'previous' && 'ac28f5f97de4881ba10cfeeecb147ccf57c0378f' || github.sha }}
+          persist-credentials: false
+      - name: Build and capture iPhone screens
+        run: |
+          xcodebuild build -project HKBusETA.xcodeproj -scheme HKBusETA -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/BusDerived" CODE_SIGNING_ALLOWED=NO
+          bash scripts/prepare_simulator.sh phone
+          source scripts/snapshot_helpers.sh
+          device=$(cat "$RUNNER_TEMP/bus-simulator-id")
+          mkdir -p "$RUNNER_TEMP/dashboard"
+          xcrun simctl ui "$device" appearance light
+          for screen in home empty search saved nearby route eta stop settings region; do
+            capture_transit_screen "$device" "$screen" "$RUNNER_TEMP/dashboard/$screen.png" --snapshot-language zhHans
+          done
+          xcrun simctl ui "$device" appearance dark
+          capture_transit_screen "$device" home "$RUNNER_TEMP/dashboard/home-dark.png" --snapshot-language zhHans
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: dashboard-${{ matrix.revision }}
+          path: ${{ runner.temp }}/dashboard
+
   push-service:
     name: Live Activity push service
     if: ${{ !inputs.preview_only }}
@@ -372,8 +410,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: '17', device: phone, runner: macos-14, xcode: '16.2' }
-          - { ios: '18', device: phone, runner: macos-14, xcode: '16.2' }
+          - { ios: '17', device: phone, runner: macos-15, xcode: '16.2' }
+          - { ios: '18', device: phone, runner: macos-15, xcode: '16.2' }
           - { ios: '26', device: phone, runner: macos-26, xcode: '26' }
           - { ios: '26', device: ipad, runner: macos-26, xcode: '26' }
     env:
@@ -385,6 +423,19 @@ jobs:
         run: |
           sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app"
           xcodebuild -version
+      - name: Provision the requested legacy simulator if missing
+        if: matrix.ios != '26'
+        run: |
+          if ! xcrun simctl list devices available | grep -F -- "-- iOS ${BUS_IOS_MAJOR}." >/dev/null; then
+            case "$BUS_IOS_MAJOR" in
+              17) version=17.5 ;;
+              18) version=18.2 ;;
+              *) exit 1 ;;
+            esac
+            xcodebuild -downloadPlatform iOS -buildVersion "$version"
+            runtime="com.apple.CoreSimulator.SimRuntime.iOS-${version//./-}"
+            xcrun simctl create "iPhone 15 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro "$runtime"
+          fi
       - uses: actions/download-artifact@v5
         with:
           name: Xcode26-simulator-app

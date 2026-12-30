@@ -16,14 +16,6 @@ struct StopEtaView: View {
         DataGate {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label(L10n.t("eta.currentStop"), systemImage: "mappin.circle.fill")
-                            .font(.caption).foregroundStyle(DesignTokens.accent)
-                        Text(app.data.stopName(stopId, language)).font(.title2.bold())
-                            .fixedSize(horizontal: false, vertical: true)
-                    }.padding(.vertical, 8)
-                }
-                Section {
                     if isLoading && items.isEmpty {
                         HStack(spacing: DesignTokens.Spacing.s) {
                             ProgressView()
@@ -58,7 +50,7 @@ struct StopEtaView: View {
             }
             .transitListSurface()
             .navigationTitle(app.data.stopName(stopId, language))
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 if let stop = app.data.stop(stopId), stop.location.isValid {
                     ToolbarItem(placement: .topBarTrailing) {

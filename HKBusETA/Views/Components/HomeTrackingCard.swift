@@ -74,9 +74,13 @@ private struct HomeTrackingStatus: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(L10n.t(app.activities.remoteStatusKey(for: target)), systemImage: "wave.3.right")
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("home.tracking.status")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "wave.3.right").accessibilityHidden(true)
+                Text(L10n.t(app.activities.remoteStatusKey(for: target)))
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("home.tracking.status")
+            }
             if let state = app.activities.snapshots[target.id] {
                 HStack(spacing: 4) {
                     Text(L10n.t("eta.updatedAt"))
@@ -85,6 +89,6 @@ private struct HomeTrackingStatus: View {
             }
         }
         .font(.caption).foregroundStyle(.secondary)
-        .accessibilityElement(children: .combine)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

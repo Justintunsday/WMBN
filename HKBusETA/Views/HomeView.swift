@@ -16,9 +16,9 @@ struct HomeView: View {
         NavigationStack {
             List {
                 Section {
-                    HomeOverviewHeader(region: app.region, openSearch: openSearch, openNearby: openNearby)
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    HomeActions(openSearch: openSearch, openNearby: openNearby)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets())
                 }
                 if !app.activities.activeTargets.isEmpty {
                     Section {
@@ -47,7 +47,7 @@ struct HomeView: View {
                     }
                 } else if app.activities.activeTargets.isEmpty {
                     Section {
-                        HomeEmptyBoarding(openSearch: openSearch).transitCardRow()
+                        HomeEmptyBoarding().listRowBackground(Color.clear)
                     }
                 }
                 if !app.bookmarks.favoriteRoutes.isEmpty {
@@ -90,6 +90,7 @@ struct HomeView: View {
             .listStyle(.insetGrouped)
             .transitListSurface().transitReadableWidth()
             .navigationTitle(L10n.t("home.title"))
+            .navigationBarTitleDisplayMode(.large)
             .transitRegionSubtitle()
             .toolbar { TransitAppToolbar() }
             .transitDestinations()
@@ -98,55 +99,53 @@ struct HomeView: View {
     }
 }
 
-private struct HomeOverviewHeader: View {
+private struct HomeActions: View {
     @Environment(\.dynamicTypeSize) private var typeSize
-    let region: TransitRegion
+    @Environment(\.transitReduceTransparency) private var reduceTransparency
     let openSearch: () -> Void
     let openNearby: (() -> Void)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            TimelineView(.periodic(from: .now, by: 60)) { context in
-                Text(context.date, format: Date.FormatStyle(date: .complete, time: .omitted,
-                    locale: L10n.language.locale, timeZone: region.timeZone))
-                    .font(.subheadline).foregroundStyle(.secondary)
+        if #available(iOS 26.0, *), !reduceTransparency {
+            GlassEffectContainer(spacing: 12) {
+                actions.buttonStyle(.glass)
             }
-            let layout = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Button(action: openSearch) {
-                    Label(L10n.t("tab.search"), systemImage: "magnifyingglass")
-                        .frame(maxWidth: .infinity)
-                }
-                .accessibilityIdentifier("home.search")
-                if let openNearby {
-                    Button(action: openNearby) {
-                        Label(L10n.t("nearby.title"), systemImage: "location")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .accessibilityIdentifier("home.nearby")
-                }
-            }
-            .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+        } else {
+            actions.buttonStyle(.bordered)
         }
-        .padding(.vertical, 4)
+    }
+
+    private var actions: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Button(action: openSearch) {
+                Label(L10n.t("tab.search"), systemImage: "magnifyingglass")
+                    .foregroundStyle(RouteTheme.global.onAccent)
+                    .frame(maxWidth: .infinity)
+            }
+            .transitPrimaryAction()
+            .accessibilityIdentifier("home.search")
+            if let openNearby {
+                Button(action: openNearby) {
+                    Label(L10n.t("nearby.title"), systemImage: "location.fill")
+                        .frame(maxWidth: .infinity)
+                }.accessibilityIdentifier("home.nearby")
+            }
+        }
+        .controlSize(.large)
+        .padding(.vertical, 6)
     }
 }
 
 private struct HomeEmptyBoarding: View {
-    let openSearch: () -> Void
 
     var body: some View {
         ContentUnavailableView {
             Label(L10n.t("home.empty.title"), systemImage: "pin.circle")
         } description: {
             Text(L10n.t("home.empty.message"))
-        } actions: {
-            Button(L10n.t("tab.search"), action: openSearch)
-                .buttonStyle(.borderedProminent).controlSize(.large).frame(minHeight: 44)
-                .tint(DesignTokens.action)
-                .foregroundStyle(RouteTheme.global.onAccent)
         }
     }
 }

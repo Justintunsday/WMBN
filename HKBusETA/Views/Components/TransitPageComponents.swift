@@ -47,3 +47,24 @@ extension View {
             .background(DesignTokens.background)
     }
 }
+
+struct TransitMapPanel<Content: View>: View {
+    let height: CGFloat?
+    let title: String
+    @ViewBuilder let content: () -> Content
+    @State private var expanded = true
+
+    var body: some View {
+        if let height {
+            DisclosureGroup(isExpanded: $expanded) {
+                content().frame(height: height)
+            } label: {
+                Label(title, systemImage: "map").font(.headline)
+                    .frame(minHeight: 44)
+            }
+            .padding(.horizontal)
+        } else {
+            content()
+        }
+    }
+}
