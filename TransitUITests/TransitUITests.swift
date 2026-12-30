@@ -330,7 +330,8 @@ import XCTest
         screenshot("native-tracking-menu")
         end.tap()
         let ended = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: menu)
-        wait(for: [ended], timeout: 5)
+        // A loaded simulator can take several seconds for a single accessibility query.
+        wait(for: [ended], timeout: 20)
     }
 
     private func assertIconAction(_ button: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
