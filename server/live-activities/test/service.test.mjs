@@ -202,3 +202,47 @@ test('concurrent route validations share metadata, retry failures and respect ex
   await Promise.all(batch(now + 3601));
   assert.equal(calls, 3);
 });
+
+test('slow provider skips elapsed arrivals and stale observations without renewing freshness', async t => {
+  const { store } = fixture(t); let time = now; const sent = [];
+  store.register('owner', 'trip', input);
+  const worker = new Worker({ store, clock: () => time,
+    providers: { fetch: async () => {
+      time += 8;
+      return [{ epoch: now + 5 }, { epoch: now + 100, observedEpoch: now - 85 }, { epoch: now + 150 }];
+    } },
+    apns: { send: async (_, body) => { sent.push(body.aps); return { status: 200 }; } } });
+  await worker.tick();
+  assert.equal(sent[0]['content-state'].arrivalEpoch, now + 150);
+  assert.equal(sent[0]['stale-date'], now + 90);
+  assert.equal(sent[0].timestamp, now + 8);
+});
+
+test('expiry during a provider request ends tracking instead of pushing a live update', async t => {
+  const { store } = fixture(t); let time = now; let sent;
+  store.register('owner', 'trip', { ...input, expiresAtEpoch: now + 5 });
+  const worker = new Worker({ store, clock: () => time,
+    providers: { fetch: async () => { time += 5; return [{ epoch: now + 100 }]; } },
+    apns: { send: async (_, body) => { sent = body.aps; return { status: 200 }; } } });
+  await worker.tick();
+  assert.equal(sent.event, 'end');
+  assert.equal(sent['content-state'].arrivalEpoch, null);
+  assert.equal(store.get('owner', 'trip').token, null);
+});
+
+test('later worker batches cannot renew a shared response after its freshness window', async t => {
+  const { store } = fixture(t); let time = now, calls = 0; const sent = [];
+  for (let i = 0; i < 9; i++) store.register('owner', 'trip' + i, input);
+  const worker = new Worker({ store, clock: () => time,
+    providers: { fetch: async () => { calls++; return [{ epoch: now + 300 }]; } },
+    apns: { send: async (_, body) => {
+      sent.push(body.aps['content-state']);
+      if (sent.length === 8) time += 90;
+      return { status: 200 };
+    } } });
+  await worker.tick();
+  assert.equal(calls, 1);
+  assert.equal(sent[0].status, 'live');
+  assert.equal(sent[8].status, 'unavailable');
+  assert.equal(sent[8].arrivalEpoch, null);
+});

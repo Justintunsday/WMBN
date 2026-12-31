@@ -7,11 +7,14 @@ export function reportedStatus(message = '') {
   if (['departed from this stop', 'bus departed', '班次已離站', '班次已离站'].includes(text)) return 'departed';
   return null;
 }
-export function snapshot(rows, now, previous) {
-  const upcoming = rows.filter(r => Number.isFinite(r.epoch) && r.epoch > now && !reportedStatus(r.message))
+export function snapshot(rows, now, previous, started = now) {
+  // Select departures at delivery time, without granting slow or shared responses a new lease.
+  const observedAt = row => Number.isFinite(row.observedEpoch) ? Math.min(now, row.observedEpoch) : started;
+  const upcoming = rows.filter(r => Number.isFinite(r.epoch) && r.epoch > now
+      && observedAt(r) + 90 > now && !reportedStatus(r.message))
     .sort((a, b) => a.epoch - b.epoch);
   const first = upcoming[0];
-  const observed = Number.isFinite(first?.observedEpoch) ? Math.min(now, first.observedEpoch) : now;
+  const observed = first ? observedAt(first) : now;
   const state = { arrivalEpoch: first?.epoch ?? null, updatedEpoch: observed,
     validUntilEpoch: first ? Math.min(observed + 90, first.epoch) : now,
     status: first ? (first.scheduled ? 'scheduled' : 'live') :

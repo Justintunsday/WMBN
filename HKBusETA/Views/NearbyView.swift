@@ -41,7 +41,6 @@ struct NearbyView: View {
                 }
         }
         .task(id: requestID) { await load() }
-        .task { app.location.startUpdating() }
         .sensoryFeedback(.selection, trigger: selection)
     }
 

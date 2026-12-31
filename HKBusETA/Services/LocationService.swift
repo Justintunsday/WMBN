@@ -7,6 +7,7 @@ import Observation
 final class LocationService: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     private var isPreview = false
+    private var wantsUpdates = false
 
     private(set) var location: CLLocation?
     private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
@@ -33,11 +34,13 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
 
     func startUpdating() {
         guard !isPreview else { return }
+        wantsUpdates = true
         guard isAuthorized else { return }
         manager.startUpdatingLocation()
     }
 
     func stopUpdating() {
+        wantsUpdates = false
         manager.stopUpdatingLocation()
     }
 
@@ -55,7 +58,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
         Task { @MainActor in
             guard !self.isPreview else { return }
             self.authorizationStatus = status
-            if status == .authorizedWhenInUse || status == .authorizedAlways {
+            if self.wantsUpdates && self.isAuthorized {
                 manager.startUpdatingLocation()
             }
         }
@@ -64,7 +67,7 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         Task { @MainActor in
-            guard !self.isPreview else { return }
+            guard !self.isPreview, self.wantsUpdates else { return }
             self.location = latest
         }
     }

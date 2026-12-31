@@ -20,24 +20,31 @@ export class Worker {
   }
   async update(row, snapshots) {
     const now = this.clock(), previous = row.last_state ? JSON.parse(row.last_state) : undefined;
-    let state, end = row.expires <= now;
-    if (end) state = { arrivalEpoch: null, updatedEpoch: now, validUntilEpoch: now, status: 'ended', message: '', updateSource: 'push' };
-    else {
+    let state, ready = now, end = row.expires <= now;
+    if (!end) {
       try {
-        if (!snapshots.has(row.target)) snapshots.set(row.target, this.providers.fetch(JSON.parse(row.target), now));
-        state = snapshot(await snapshots.get(row.target), now, previous);
+        if (!snapshots.has(row.target)) snapshots.set(row.target, {
+          started: now, request: this.providers.fetch(JSON.parse(row.target), now)
+        });
+        const { started, request } = snapshots.get(row.target);
+        const arrivals = await request;
+        ready = this.clock();
+        state = snapshot(arrivals, ready, previous, started);
         end = terminal.has(state.status);
       } catch (error) {
+        ready = this.clock();
         this.metrics.providerFailures++;
-        if (error instanceof TargetError) {
-          end = true;
-          state = { arrivalEpoch: null, updatedEpoch: now, validUntilEpoch: now, status: 'ended', message: '', updateSource: 'push' };
-        } else state = failed(previous, now);
+        if (error instanceof TargetError) end = true;
+        else state = failed(previous, ready);
       }
     }
     if (!this.store.current(row)) return;
+    if (row.expires <= ready || !state) {
+      end = true;
+      state = { arrivalEpoch: null, updatedEpoch: ready, validUntilEpoch: ready, status: 'ended', message: '', updateSource: 'push' };
+    }
     // Polling is server-side only. Priority 5 is budget-friendly; no fixed device cadence is promised.
-    const timestamp = Math.max(Math.floor(this.clock()), row.last_sent + 1);
+    const timestamp = Math.max(Math.floor(ready), row.last_sent + 1);
     try {
       const result = await this.apns.send(this.store.decrypt(row.token), payload(state, end ? 'end' : 'update', timestamp),
         end ? timestamp + 60 : Math.floor(state.validUntilEpoch), this.clock());
