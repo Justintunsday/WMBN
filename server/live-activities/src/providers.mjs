@@ -37,6 +37,7 @@ export class Providers {
     if (this.chelaileURL.protocol !== 'https:') throw Error('CheLaile URL requires HTTPS');
     this.chelaileKey = chelaileKey;
     this.cache = new Map();
+    this.pendingMetadata = new Map();
   }
   async json(url, init = {}) {
     const response = await this.fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(10000),
@@ -49,10 +50,19 @@ export class Providers {
   async cached(key, now, loader) {
     const old = this.cache.get(key);
     if (old && old.until > now) return old.value;
-    const value = await loader();
-    if (this.cache.size > 500) this.cache.clear();
-    this.cache.set(key, { value, until: now + 3600 });
-    return value;
+    // Share only route metadata. Each caller still validates its own boarding target.
+    const pending = this.pendingMetadata.get(key);
+    if (pending) return pending;
+    const request = Promise.resolve().then(loader);
+    this.pendingMetadata.set(key, request);
+    try {
+      const value = await request;
+      if (this.cache.size > 500) this.cache.clear();
+      this.cache.set(key, { value, until: now + 3600 });
+      return value;
+    } finally {
+      this.pendingMetadata.delete(key);
+    }
   }
   async hkEntry(t, now) {
     const db = await this.cached('hk', now, () => this.json('https://data.hkbus.app/routeFareList.min.json'));
