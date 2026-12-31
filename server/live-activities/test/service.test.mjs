@@ -182,3 +182,23 @@ test('cached operator predictions do not reset freshness and permanent identity 
     apns: { send: async (_, body) => { end = body; return { status: 200 }; } } });
   await worker.tick(); assert.equal(end.aps.event, 'end'); assert.equal(end.aps['content-state'].status, 'ended');
 });
+
+test('concurrent route validations share metadata, retry failures and respect expiry', async () => {
+  let calls = 0;
+  const providers = new Providers({ fetcher: async () => {
+    if (++calls === 1) throw Error('offline');
+    return Response.json({ routeList: { [target.routeKey]: {
+      route: target.route, co: ['kmb'], stops: { kmb: ['STOP'] }, bound: { kmb: 'O' }
+    } } });
+  } });
+  const batch = time => Array.from({ length: 8 }, () => providers.validate(target, time));
+  const results = await Promise.allSettled(batch(now));
+  assert.equal(calls, 1);
+  assert.ok(results.every(r => r.status === 'rejected' && r.reason.message === 'offline'));
+  await Promise.all(batch(now + 1));
+  assert.equal(calls, 2);
+  await assert.rejects(providers.validate({ ...target, stopID: 'OTHER' }, now + 3600), TargetError);
+  assert.equal(calls, 2);
+  await Promise.all(batch(now + 3601));
+  assert.equal(calls, 3);
+});
