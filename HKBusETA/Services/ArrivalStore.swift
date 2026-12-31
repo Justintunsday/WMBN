@@ -67,15 +67,21 @@ final class ArrivalSession {
         #if DEBUG
         if data.isPreview { return }
         #endif
+        guard !Task.isCancelled else { return }
         if let flight { await flight.value; return }
         if !force, let updatedAt, error == nil, Date().timeIntervalSince(updatedAt) < 20 { return }
         let task = Task { await performRefresh() }
         flight = task
         await task.value
-        flight = nil
+        if flight == task { flight = nil }
     }
 
-    func cancel() { flight?.cancel() }
+    func cancel() {
+        // Detach immediately so a resumed scene can refresh while cancellation unwinds.
+        flight?.cancel()
+        flight = nil
+        isRefreshing = false
+    }
 
     /// Restore the system's last received snapshot before the first foreground request.
     /// A cold-start network failure must not erase an existing activity's clock history.
@@ -102,10 +108,12 @@ final class ArrivalSession {
     }
 
     private func performRefresh() async {
+        guard !Task.isCancelled else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
+        defer { if !Task.isCancelled { isRefreshing = false } }
         do {
             try await data.ensureLoaded()
+            try Task.checkCancellation()
             if data.entry(target.routeKey) == nil,
                let mainland = data.provider as? any MainlandTransitProvider, let lineID = target.lineID {
                 let mode = target.mode.flatMap(MainlandTransitMode.init(rawValue:)) ?? .bus
@@ -115,6 +123,7 @@ final class ArrivalSession {
                     data.registerSynthetic(entry: shared.entry, stops: shared.stops, mainlandMetadata: shared.metadata)
                 }
             }
+            try Task.checkCancellation()
             guard let entry = data.entry(target.routeKey), let db = data.db,
                   target.matches(entry: entry, providerID: data.provider.id,
                                  source: data.mainlandMetadata(for: target.routeKey)?.source.rawValue,
